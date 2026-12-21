@@ -9,9 +9,11 @@ from typing import Literal, Optional
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import requests
+import urllib.parse
 
 import auth
 import database
@@ -101,6 +103,40 @@ class BenchmarkRequest(BaseModel):
     topic: str = Field(default="Honesty", min_length=1, max_length=120)
     page_count: int = Field(default=4, ge=2, le=8)
     workers: int = Field(default=4, ge=2, le=8)
+
+
+class TtsRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1500)
+    lang: str = Field(default="ur", max_length=16)
+
+
+def _split_tts_chunks(text: str, max_len: int = 170) -> list[str]:
+    clean = " ".join(text.strip().split())
+    if len(clean) <= max_len:
+        return [clean]
+    # Split nicely on Urdu (۔) or English sentence punctuation
+    parts = re.split(r"(?<=[۔.!?؟])\s+", clean)
+    chunks: list[str] = []
+    buf = ""
+    for part in parts:
+        if len(part) > max_len:
+            words = part.split(" ")
+            for w in words:
+                if len(buf) + len(w) + 1 > max_len:
+                    if buf:
+                        chunks.append(buf.strip())
+                    buf = w
+                else:
+                    buf = f"{buf} {w}".strip()
+        elif len(buf) + len(part) + 1 > max_len:
+            if buf:
+                chunks.append(buf.strip())
+            buf = part
+        else:
+            buf = f"{buf} {part}".strip()
+    if buf:
+        chunks.append(buf.strip())
+    return chunks or [clean[:max_len]]
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -472,6 +508,40 @@ def get_benchmarks(limit: int = 15):
 def clear_cache():
     removed = database.clear_image_cache()
     return {"cleared": True, "removed_entries": removed}
+
+
+@app.post("/api/tts")
+def text_to_speech(req: TtsRequest):
+    """
+    Real Urdu & English audio narration endpoint.
+    Solves the browser Web Speech API missing Urdu (ur-PK) voice limitation
+    by streaming crisp MP3 audio directly to the Flipbook player.
+    """
+    tl = "ur" if req.lang.lower().startswith("ur") else "en"
+    chunks = _split_tts_chunks(req.text, max_len=170)
+    audio_parts: list[bytes] = []
+
+    for chunk in chunks:
+        q = urllib.parse.quote(chunk, safe="")
+        url = (
+            f"https://translate.google.com/translate_tts"
+            f"?ie=UTF-8&client=tw-ob&tl={tl}&q={q}"
+        )
+        try:
+            r = requests.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=12,
+            )
+            if r.status_code == 200 and r.content:
+                audio_parts.append(r.content)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"TTS network error: {exc}")
+
+    if not audio_parts:
+        raise HTTPException(status_code=502, detail="Could not generate speech audio.")
+
+    return Response(content=b"".join(audio_parts), media_type="audio/mpeg")
 
 
 # ---------- Production React SPA Serving (Single-Service Deploy) ----------

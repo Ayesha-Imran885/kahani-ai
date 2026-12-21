@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { checkHealth, getMe, getStoredToken, listChildren, logoutUser } from "./api";
+import { checkHealth, fetchTtsAudioBlob, getMe, getStoredToken, listChildren, logoutUser } from "./api";
 import AuthModal from "./components/AuthModal";
 import ChildrenProfiles from "./components/ChildrenProfiles";
 import CreateStory from "./components/CreateStory";
@@ -340,19 +340,65 @@ function Try({ onCreate }) {
   const [p, setP] = useState(0);
   const [dir, setDir] = useState(1);
   const [lang, setLang] = useState("en");
+  const [speaking, setSpeaking] = useState(false);
   const sx = useRef(0);
+  const audioRef = useRef(null);
+
+  const stopAudio = () => {
+    try {
+      speechSynthesis.cancel();
+    } catch {}
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+      } catch {}
+      audioRef.current = null;
+    }
+    setSpeaking(false);
+  };
+
   const go = (n) => {
     if (n >= 0 && n < PAGES.length) {
+      stopAudio();
       setDir(n > p ? 1 : -1);
       setP(n);
     }
   };
-  const speak = () => {
+
+  const speak = async () => {
+    if (speaking) {
+      stopAudio();
+      return;
+    }
+    stopAudio();
+    const text = PAGES[p][lang];
+    if (lang === "ur") {
+      try {
+        setSpeaking(true);
+        const blob = await fetchTtsAudioBlob(text, "ur");
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          stopAudio();
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          stopAudio();
+        };
+        await audio.play();
+        return;
+      } catch {
+        setSpeaking(false);
+      }
+    }
     try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(PAGES[p][lang]);
+      const u = new SpeechSynthesisUtterance(text);
       u.lang = lang === "ur" ? "ur-PK" : "en-US";
       u.rate = 0.85;
+      u.onstart = () => setSpeaking(true);
+      u.onend = () => setSpeaking(false);
       speechSynthesis.speak(u);
     } catch {}
   };
@@ -389,8 +435,8 @@ function Try({ onCreate }) {
               <button className="round" onClick={() => go(p - 1)} disabled={p === 0} aria-label="Previous page">
                 ◀
               </button>
-              <button className="round big" onClick={speak} aria-label="Read aloud">
-                🔊
+              <button className={`round big ${speaking ? "speaking" : ""}`} onClick={speak} aria-label="Read aloud">
+                {speaking ? "⏹" : "🔊"}
               </button>
               <button
                 className="round"

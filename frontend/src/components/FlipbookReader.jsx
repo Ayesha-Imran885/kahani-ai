@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
-import { getStoryPdfUrl } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { fetchTtsAudioBlob, getStoryPdfUrl } from "../api";
 
 export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew }) {
   const [pageIdx, setPageIdx] = useState(0);
   const [dir, setDir] = useState(1);
   const [speaking, setSpeaking] = useState(false);
+  const [loadingAudio, setLoadingAudio] = useState(false);
   const [ttsNotice, setTtsNotice] = useState("");
   const [showSafety, setShowSafety] = useState(false);
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
 
   const pages = story?.pages || [];
   const current = pages[pageIdx] || {};
@@ -14,14 +17,30 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
   const metrics = story?.metrics || {};
   const safety = story?.safety || {};
 
+  function stopSpeech() {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {}
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {}
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    setSpeaking(false);
+    setLoadingAudio(false);
+  }
+
   useEffect(() => {
     setPageIdx(0);
     setTtsNotice("");
-    return () => {
-      try {
-        window.speechSynthesis?.cancel();
-      } catch {}
-    };
+    stopSpeech();
+    return () => stopSpeech();
   }, [story?.id]);
 
   useEffect(() => {
@@ -40,41 +59,59 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
     setPageIdx(next);
   }
 
-  function stopSpeech() {
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {}
-    setSpeaking(false);
-  }
-
-  function speakPage() {
-    if (!("speechSynthesis" in window)) {
-      setTtsNotice("Web Speech API is not supported in this browser.");
-      return;
-    }
-    if (speaking) {
+  async function speakPage() {
+    if (speaking || loadingAudio) {
       stopSpeech();
       return;
     }
-    setTtsNotice("");
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(current.text || "");
-    const targetLang = isUrdu ? "ur-PK" : "en-US";
-    utter.lang = targetLang;
-    utter.rate = 0.88;
+    const text = (current.text || "").trim();
+    if (!text) return;
 
+    setTtsNotice("");
+    stopSpeech();
+
+    // Use backend Neural/Google MP3 TTS for Urdu (solves missing ur-PK browser voice!)
+    // and as primary natural voice for Roman Urdu / English, with Web Speech API fallback.
+    const ttsLang = isUrdu ? "ur" : "en";
+    if (isUrdu) {
+      setLoadingAudio(true);
+      try {
+        const blob = await fetchTtsAudioBlob(text, ttsLang);
+        const url = URL.createObjectURL(blob);
+        audioUrlRef.current = url;
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        audio.onplay = () => {
+          setLoadingAudio(false);
+          setSpeaking(true);
+        };
+        audio.onended = () => stopSpeech();
+        audio.onerror = () => {
+          stopSpeech();
+          setTtsNotice("Could not play Urdu audio clip.");
+        };
+        await audio.play();
+        return;
+      } catch {
+        setLoadingAudio(false);
+        setTtsNotice("Urdu server audio unavailable — trying browser voice fallback.");
+      }
+    }
+
+    // Browser Web Speech API (instant for English; fallback for Urdu)
+    if (!("speechSynthesis" in window)) {
+      setTtsNotice("Speech playback is not supported in this browser.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = isUrdu ? "ur-PK" : "en-US";
+    utter.rate = 0.88;
     const voices = window.speechSynthesis.getVoices() || [];
     const matching = voices.find((v) =>
       v.lang.toLowerCase().startsWith(isUrdu ? "ur" : "en")
     );
-    if (matching) {
-      utter.voice = matching;
-    } else if (isUrdu) {
-      setTtsNotice(
-        "Note: Your browser does not have an Urdu (ur-PK) voice installed, so playback may fall back to default system voice."
-      );
-    }
-
+    if (matching) utter.voice = matching;
     utter.onstart = () => setSpeaking(true);
     utter.onend = () => setSpeaking(false);
     utter.onerror = () => setSpeaking(false);
@@ -218,9 +255,9 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
                 className={`round big ${speaking ? "speaking" : ""}`}
                 onClick={speakPage}
                 aria-label={speaking ? "Stop reading" : "Read aloud"}
-                title={speaking ? "Stop reading" : "Read aloud (Web Speech API)"}
+                title={isUrdu ? "Read aloud in Urdu" : "Read aloud"}
               >
-                {speaking ? "⏹" : "🔊"}
+                {loadingAudio ? "⏳" : speaking ? "⏹" : "🔊"}
               </button>
               <button
                 className="round"

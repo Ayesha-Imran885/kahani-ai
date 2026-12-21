@@ -154,3 +154,15 @@ export async function clearImageCache() {
   });
   return parseJson(r);
 }
+
+export async function fetchTtsAudioBlob(text, lang = "ur") {
+  const r = await fetch("/api/tts", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ text, lang }),
+  });
+  if (!r.ok) {
+    throw new Error("TTS audio unavailable");
+  }
+  return r.blob();
+}

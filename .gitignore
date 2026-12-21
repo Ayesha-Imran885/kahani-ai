@@ -1,0 +1,28 @@
+# Environment secrets (NEVER commit API keys!)
+.env
+backend/.env
+*.env.local
+
+# Python virtual environment & cache
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.db
+backend/kahani.db
+
+# Node & Frontend build outputs
+frontend/node_modules/
+node_modules/
+frontend/dist/
+dist/
+
+# Generated runtime images & PDFs
+generated_stories/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

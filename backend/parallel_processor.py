@@ -3,7 +3,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from image_generator import generate_page_image
+from image_generator import assign_unique_scene_indices, generate_page_image
 
 
 def _friendly_worker_name(raw_name: str) -> str:
@@ -27,9 +27,10 @@ def generate_images_sequential(
     Generates illustrations strictly one page after another on a single thread.
     """
     batch_start = time.perf_counter()
+    scene_plan = assign_unique_scene_indices(pages)
     results: list[dict[str, Any]] = []
 
-    for pg in pages:
+    for idx, pg in enumerate(pages):
         t0 = time.perf_counter() - batch_start
         res = generate_page_image(
             prompt=pg["imagePrompt"],
@@ -37,6 +38,7 @@ def generate_images_sequential(
             use_cache=use_cache,
             save_to_cache=save_to_cache,
             max_retries=max_retries,
+            scene_index=scene_plan[idx],
         )
         t1 = time.perf_counter() - batch_start
         res["worker"] = "MainThread"
@@ -69,10 +71,15 @@ def generate_images_parallel(
     then synchronizes and reorders results by page_number.
     """
     effective_workers = max(1, min(int(max_workers), len(pages) or 1, 8))
+    scene_plan = assign_unique_scene_indices(pages)
     batch_start = time.perf_counter()
 
-    def _worker_task(pg: dict[str, Any]) -> dict[str, Any]:
+    def _worker_task(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
+        idx, pg = item
         worker_label = _friendly_worker_name(threading.current_thread().name)
+        # Micro-stagger concurrent network bursts (0.45s) to respect free image API rate limits
+        if not use_cache and idx > 0:
+            time.sleep(min(idx * 0.45, 2.0))
         t0 = time.perf_counter() - batch_start
         res = generate_page_image(
             prompt=pg["imagePrompt"],
@@ -80,6 +87,7 @@ def generate_images_parallel(
             use_cache=use_cache,
             save_to_cache=save_to_cache,
             max_retries=max_retries,
+            scene_index=scene_plan[idx],
         )
         t1 = time.perf_counter() - batch_start
         res["worker"] = worker_label
@@ -91,7 +99,7 @@ def generate_images_parallel(
     with ThreadPoolExecutor(
         max_workers=effective_workers, thread_name_prefix="Worker"
     ) as executor:
-        futures = [executor.submit(_worker_task, pg) for pg in pages]
+        futures = [executor.submit(_worker_task, (i, pg)) for i, pg in enumerate(pages)]
         for fut in as_completed(futures):
             collected.append(fut.result())
 

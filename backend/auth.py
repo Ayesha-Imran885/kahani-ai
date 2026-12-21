@@ -7,7 +7,7 @@ import secrets
 import time
 from typing import Any, Optional
 
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 
 import database
 
@@ -21,7 +21,6 @@ def _get_secret() -> bytes:
     if env_secret:
         return env_secret.encode("utf-8")
     if _FALLBACK_SECRET is None:
-        # Derive a stable local secret if SECRET_KEY is not yet set in .env
         seed = f"kahani-ai-local-{os.path.abspath(__file__)}"
         _FALLBACK_SECRET = hashlib.sha256(seed.encode("utf-8")).hexdigest()
     return _FALLBACK_SECRET.encode("utf-8")
@@ -52,6 +51,12 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
+def generate_verification_code() -> tuple[str, float]:
+    code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = time.time() + 60 * 30  # 30 minutes
+    return code, expires_at
+
+
 def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
@@ -61,12 +66,13 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
-def create_access_token(user_id: int, email: str) -> str:
+def create_access_token(user_id: int, email: str, role: str = "parent") -> str:
     header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8"))
     now = int(time.time())
     payload_obj = {
         "sub": user_id,
         "email": email,
+        "role": role,
         "iat": now,
         "exp": now + TOKEN_TTL_SECONDS,
     }
@@ -107,7 +113,10 @@ def get_optional_user(authorization: Optional[str] = Header(default=None)) -> Op
         return None
     try:
         payload = decode_access_token(token)
-        return database.get_user_by_id(int(payload["sub"]))
+        user = database.get_user_by_id(int(payload["sub"]))
+        if user and not user.get("is_active", True):
+            return None
+        return user
     except HTTPException:
         return None
 
@@ -120,4 +129,12 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
     user = database.get_user_by_id(int(payload["sub"]))
     if not user:
         raise HTTPException(status_code=401, detail="Account no longer exists.")
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=403, detail="This account has been suspended by an administrator.")
     return user
+
+
+def require_admin(current_user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    if current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    return current_user

@@ -1,20 +1,48 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchTtsAudioBlob, getStoryPdfUrl } from "../api";
+import { fetchTtsAudioBlob, getStoryPdfUrl, reportStory } from "../api";
+import {
+  BookIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  PlusIcon,
+  ShieldIcon,
+  SparklesIcon,
+  StopIcon,
+  VolumeIcon,
+} from "./Icons";
 
-export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew }) {
+const REPORT_REASONS = [
+  "Inappropriate or unsafe text",
+  "Bad or scary illustration",
+  "Not suitable for child's age",
+  "Wrong language or translation",
+  "Other concern",
+];
+
+export default function FlipbookReader({ story, onBack, onCreateNew }) {
   const [pageIdx, setPageIdx] = useState(0);
   const [dir, setDir] = useState(1);
   const [speaking, setSpeaking] = useState(false);
   const [loadingAudio, setLoadingAudio] = useState(false);
   const [ttsNotice, setTtsNotice] = useState("");
   const [showSafety, setShowSafety] = useState(false);
+
+  // Report Story state
+  const [showReport, setShowReport] = useState(false);
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportSending, setReportSending] = useState(false);
+  const [reportSent, setReportSent] = useState(false);
+  const [reportError, setReportError] = useState("");
+
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
 
   const pages = story?.pages || [];
   const current = pages[pageIdx] || {};
   const isUrdu = story?.language === "Urdu";
-  const metrics = story?.metrics || {};
   const safety = story?.safety || {};
 
   function stopSpeech() {
@@ -39,6 +67,9 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
   useEffect(() => {
     setPageIdx(0);
     setTtsNotice("");
+    setShowReport(false);
+    setReportSent(false);
+    setReportError("");
     stopSpeech();
     return () => stopSpeech();
   }, [story?.id]);
@@ -70,13 +101,10 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
     setTtsNotice("");
     stopSpeech();
 
-    // Use backend Neural/Google MP3 TTS for Urdu (solves missing ur-PK browser voice!)
-    // and as primary natural voice for Roman Urdu / English, with Web Speech API fallback.
-    const ttsLang = isUrdu ? "ur" : "en";
     if (isUrdu) {
       setLoadingAudio(true);
       try {
-        const blob = await fetchTtsAudioBlob(text, ttsLang);
+        const blob = await fetchTtsAudioBlob(text, "ur");
         const url = URL.createObjectURL(blob);
         audioUrlRef.current = url;
         const audio = new Audio(url);
@@ -88,19 +116,18 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
         audio.onended = () => stopSpeech();
         audio.onerror = () => {
           stopSpeech();
-          setTtsNotice("Could not play Urdu audio clip.");
+          setTtsNotice("Could not play audio clip right now.");
         };
         await audio.play();
         return;
       } catch {
         setLoadingAudio(false);
-        setTtsNotice("Urdu server audio unavailable — trying browser voice fallback.");
+        setTtsNotice("Urdu narration could not load. Please check your connection.");
       }
     }
 
-    // Browser Web Speech API (instant for English; fallback for Urdu)
     if (!("speechSynthesis" in window)) {
-      setTtsNotice("Speech playback is not supported in this browser.");
+      setTtsNotice("Read-aloud is not supported in this browser.");
       return;
     }
     window.speechSynthesis.cancel();
@@ -118,116 +145,196 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
     window.speechSynthesis.speak(utter);
   }
 
+  async function handleSubmitReport(e) {
+    e.preventDefault();
+    if (!story?.id || reportSending) return;
+    setReportSending(true);
+    setReportError("");
+    try {
+      await reportStory(story.id, {
+        reason: reportReason,
+        details: reportDetails.trim(),
+      });
+      setReportSent(true);
+      setReportDetails("");
+      setShowReport(false);
+    } catch (err) {
+      setReportError(err.message || "Could not submit report.");
+    } finally {
+      setReportSending(false);
+    }
+  }
+
   if (!story) {
     return (
       <section className="page-shell">
-        <div className="wrap card-panel center-empty">
-          <h2>No story opened yet</h2>
+        <div className="wrap narrow-wrap card-panel center-empty">
+          <BookIcon size={44} />
+          <h2>No storybook open yet</h2>
           <p>Create a new storybook or open one from your saved library.</p>
-          <button className="btn yellow" onClick={onCreateNew}>
-            ✨ Create a Story
+          <button className="btn yellow ic-btn" onClick={onCreateNew}>
+            <SparklesIcon size={18} /> Create a Story
           </button>
         </div>
       </section>
     );
   }
 
-  const maxOffset = Math.max(
-    metrics.image_gen_time_sec || 0.01,
-    ...pages.map((p) => p.end_offset_sec || 0.01)
-  );
-
   return (
     <section className="page-shell">
-      <div className="wrap">
+      <div className="wrap reader-wrap">
         <div className="page-top">
           <div className="row">
-            <button className="pill ghost" onClick={onBack}>
-              ← Library / Home
+            <button className="pill ghost ic-btn" onClick={onBack}>
+              <ChevronLeftIcon size={18} /> Library
             </button>
-            <button className="pill yellow" onClick={onCreateNew}>
-              + New Story
+            <button className="pill yellow ic-btn" onClick={onCreateNew}>
+              <PlusIcon size={17} /> New Story
             </button>
           </div>
           <div className="row">
             {story.id && (
-              <a
-                className="pill green"
-                href={getStoryPdfUrl(story.id)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                📄 Download PDF
-              </a>
+              <>
+                <button
+                  className="pill ghost ic-btn"
+                  onClick={() => setShowReport((v) => !v)}
+                  title="Report an issue with this story"
+                >
+                  <ShieldIcon size={16} /> {reportSent ? "Reported" : "Report"}
+                </button>
+                <a
+                  className="pill green ic-btn"
+                  href={getStoryPdfUrl(story.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <DownloadIcon size={17} /> Download PDF
+                </a>
+              </>
             )}
-            <button className="pill ghost" onClick={() => onBenchmark(story)}>
-              ⚡ Run PDC Benchmark
-            </button>
           </div>
         </div>
+
+        {reportSent && (
+          <div className="alert-ok">
+            Thank you. Your report has been sent to our administrators for review.
+          </div>
+        )}
+
+        {showReport && (
+          <form className="card-panel kid-form" onSubmit={handleSubmitReport}>
+            <h3>Report This Story</h3>
+            <div className="form-grid">
+              <label className="field">
+                <span>Reason</span>
+                <select value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
+                  {REPORT_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Additional Details (Optional)</span>
+                <input
+                  type="text"
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  placeholder="Tell us which page or issue you noticed"
+                  maxLength={300}
+                />
+              </label>
+            </div>
+            {reportError && <div className="alert-err">{reportError}</div>}
+            <div className="row">
+              <button type="submit" className="pill green" disabled={reportSending}>
+                {reportSending ? "Sending..." : "Submit Report"}
+              </button>
+              <button type="button" className="pill ghost" onClick={() => setShowReport(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="reader-head card-panel">
           <div className="reader-title-row">
             <div>
               <span className="story-meta-pill">
-                {story.language} • For {story.child_name} (Age {story.age}) • {story.topic}
+                {story.language} · For {story.child_name} (Age {story.age}) · {story.topic}
               </span>
               <h1 className={`reader-title ${isUrdu ? "ur" : ""}`} dir={isUrdu ? "rtl" : "ltr"}>
                 {story.title}
               </h1>
               <p className={`reader-moral ${isUrdu ? "ur" : ""}`} dir={isUrdu ? "rtl" : "ltr"}>
-                🌟 {story.moral}
+                {story.moral}
               </p>
             </div>
             <button
-              className="safety-badge"
+              className="safety-badge ic-btn"
               onClick={() => setShowSafety((v) => !v)}
-              title="Click to inspect Child-Safety Filter report"
+              title="Child-Safe Story Verification"
             >
-              🛡️ Safe {safety.score ?? 100}/100
-              <small>{showSafety ? "Hide report ▲" : "View checks ▼"}</small>
+              <ShieldIcon size={20} />
+              <span>Child-Safe Verified</span>
             </button>
           </div>
 
           {showSafety && (
             <div className="safety-drawer">
-              <b>{safety.method || "Child-Safety Filter"}</b>
               <div className="chip-row">
                 {(safety.checks || []).map((c) => (
-                  <span key={c} className="safe-check">
-                    ✓ {c}
+                  <span key={c} className="safe-check ic-btn">
+                    <CheckIcon size={14} /> {c}
                   </span>
                 ))}
               </div>
-              <small>
-                Pages scanned: {safety.checked_pages ?? pages.length} • Flags found:{" "}
-                {safety.flags_found ?? 0} • Story Provider: {metrics.story_provider || story.story_provider}
-              </small>
             </div>
           )}
 
-          {/* Flipbook Stage */}
+          {/* Compact, Balanced Two-Page Open Storybook Spread */}
           <div className="flip-stage">
-            <div key={`${story.id}-${pageIdx}`} className={`flip-card ${dir > 0 ? "fwd" : "bwd"}`}>
+            <div
+              key={`${story.id}-${pageIdx}`}
+              className={`flip-card open-spread ${dir > 0 ? "fwd" : "bwd"}`}
+            >
               <div className="flip-art">
                 {current.imageUrl ? (
-                  <img src={current.imageUrl} alt={current.imagePrompt || `Page ${pageIdx + 1}`} />
+                  <img
+                    src={current.imageUrl}
+                    alt={`Illustration for page ${pageIdx + 1}`}
+                  />
                 ) : (
-                  <div className="flip-placeholder">🎨 Illustration</div>
+                  <div className="flip-placeholder">
+                    <BookIcon size={40} />
+                  </div>
                 )}
-                <span className="art-tag">
-                  {current.worker || "Worker"} • {current.duration_sec ?? 0}s •{" "}
-                  {current.cache_hit ? "⚡ Cache Hit" : current.provider || "generated"}
-                </span>
+                <span className="page-ribbon">Page {pageIdx + 1}</span>
               </div>
+
               <div className="flip-text">
-                <p className={isUrdu ? "ur" : ""} dir={isUrdu ? "rtl" : "ltr"} lang={isUrdu ? "ur" : "en"}>
-                  {current.text}
-                </p>
+                <div className="spread-top">
+                  <span className="spread-book-name">{story.title}</span>
+                  <span className="spread-chapter">
+                    {pageIdx + 1} / {pages.length}
+                  </span>
+                </div>
+
+                <div className="spread-body">
+                  <p
+                    className={isUrdu ? "ur" : ""}
+                    dir={isUrdu ? "rtl" : "ltr"}
+                    lang={isUrdu ? "ur" : "en"}
+                  >
+                    {current.text}
+                  </p>
+                </div>
+
                 <div className="flip-footer">
-                  <small>
-                    Page {pageIdx + 1} of {pages.length}
-                  </small>
+                  <span className="spread-lesson-tag ic-btn">
+                    <SparklesIcon size={14} /> {story.topic}
+                  </span>
                   <div className="page-dots">
                     {pages.map((_, idx) => (
                       <button
@@ -249,15 +356,21 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
                 disabled={pageIdx === 0}
                 aria-label="Previous page"
               >
-                ◀
+                <ChevronLeftIcon size={22} />
               </button>
               <button
                 className={`round big ${speaking ? "speaking" : ""}`}
                 onClick={speakPage}
                 aria-label={speaking ? "Stop reading" : "Read aloud"}
-                title={isUrdu ? "Read aloud in Urdu" : "Read aloud"}
+                title={isUrdu ? "Listen in Urdu" : "Read aloud"}
               >
-                {loadingAudio ? "⏳" : speaking ? "⏹" : "🔊"}
+                {loadingAudio ? (
+                  <span className="mini-spin" />
+                ) : speaking ? (
+                  <StopIcon size={22} />
+                ) : (
+                  <VolumeIcon size={24} />
+                )}
               </button>
               <button
                 className="round"
@@ -265,75 +378,11 @@ export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew
                 disabled={pageIdx === pages.length - 1}
                 aria-label="Next page"
               >
-                ▶
+                <ChevronRightIcon size={22} />
               </button>
             </div>
 
-            {ttsNotice && <p className="tts-note">ℹ️ {ttsNotice}</p>}
-          </div>
-        </div>
-
-        {/* Live PDC Telemetry for this Story */}
-        <div className="card-panel telemetry-panel">
-          <div className="pdc-box-head">
-            <h3>📊 PDC Execution Telemetry (This Generation)</h3>
-            <small>
-              Mode: <b>{metrics.execution_mode || story.execution_mode}</b> • Workers:{" "}
-              <b>{metrics.workers_used || 1}</b>
-            </small>
-          </div>
-
-          <div className="kpi-grid">
-            <div className="kpi">
-              <small>Story LLM (Serial)</small>
-              <b>{metrics.story_gen_time_sec ?? 0}s</b>
-            </div>
-            <div className="kpi">
-              <small>Images Batch Time</small>
-              <b>{metrics.image_gen_time_sec ?? 0}s</b>
-            </div>
-            <div className="kpi">
-              <small>Total End-to-End</small>
-              <b>{metrics.total_time_sec ?? 0}s</b>
-            </div>
-            <div className="kpi accent">
-              <small>Est. Parallel Speedup</small>
-              <b>{metrics.estimated_parallel_speedup ?? 1}x</b>
-            </div>
-            <div className="kpi">
-              <small>Cache Hits / Retries</small>
-              <b>
-                {metrics.cache_hits ?? 0} / {metrics.total_retries ?? 0}
-              </b>
-            </div>
-          </div>
-
-          <div className="gantt">
-            <div className="gantt-title">Worker Execution Timeline (0s → {maxOffset.toFixed(2)}s)</div>
-            {pages.map((pg) => {
-              const leftPct = ((pg.start_offset_sec || 0) / maxOffset) * 100;
-              const widthPct = Math.max(
-                4,
-                (((pg.end_offset_sec || pg.duration_sec || 0.01) - (pg.start_offset_sec || 0)) /
-                  maxOffset) *
-                  100
-              );
-              return (
-                <div className="gantt-row" key={pg.page_number}>
-                  <span className="gantt-label">
-                    Page {pg.page_number} ({pg.worker || "MainThread"})
-                  </span>
-                  <div className="gantt-track">
-                    <div
-                      className={`gantt-bar ${pg.cache_hit ? "cached" : ""}`}
-                      style={{ left: `${leftPct}%`, width: `${Math.min(100 - leftPct, widthPct)}%` }}
-                    >
-                      {pg.duration_sec}s
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {ttsNotice && <p className="tts-note">{ttsNotice}</p>}
           </div>
         </div>
       </div>

@@ -37,13 +37,18 @@ export async function checkHealth() {
   return parseJson(r);
 }
 
-/* ---------- Parent Authentication ---------- */
+/* ---------- Parent Authentication (18+ & Email Verification) ---------- */
 
-export async function registerUser({ full_name, email, password }) {
+export async function registerUser({ full_name, email, password, is_adult_confirmed }) {
   const r = await fetch("/api/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ full_name, email, password }),
+    body: JSON.stringify({
+      full_name,
+      email,
+      password,
+      is_adult_confirmed: Boolean(is_adult_confirmed),
+    }),
   });
   const data = await parseJson(r);
   if (data.token) setStoredToken(data.token);
@@ -59,6 +64,23 @@ export async function loginUser({ email, password }) {
   const data = await parseJson(r);
   if (data.token) setStoredToken(data.token);
   return data;
+}
+
+export async function verifyEmailCode(code) {
+  const r = await fetch("/api/auth/verify-email", {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ code: String(code).trim() }),
+  });
+  return parseJson(r);
+}
+
+export async function resendVerificationCode() {
+  const r = await fetch("/api/auth/resend-verification", {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return parseJson(r);
 }
 
 export async function getMe() {
@@ -99,7 +121,7 @@ export async function deleteChild(id) {
   return parseJson(r);
 }
 
-/* ---------- Stories & Benchmarks ---------- */
+/* ---------- Stories & Reports ---------- */
 
 export async function makeStory(body) {
   const r = await fetch("/api/story", {
@@ -129,8 +151,97 @@ export async function deleteStory(id) {
   return parseJson(r);
 }
 
+export async function reportStory(storyId, { reason, details = "" }) {
+  const r = await fetch(`/api/stories/${storyId}/report`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ reason, details }),
+  });
+  return parseJson(r);
+}
+
 export function getStoryPdfUrl(id) {
   return `/api/stories/${id}/pdf`;
+}
+
+/* ---------- Protected Admin APIs ---------- */
+
+export async function getAdminOverview() {
+  const r = await fetch("/api/admin/overview", { headers: authHeaders() });
+  return parseJson(r);
+}
+
+export async function adminUpdateUser(userId, body) {
+  const r = await fetch(`/api/admin/users/${userId}`, {
+    method: "PUT",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+  return parseJson(r);
+}
+
+export async function adminDeleteUser(userId) {
+  const r = await fetch(`/api/admin/users/${userId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return parseJson(r);
+}
+
+export async function adminUpdateChild(childId, body) {
+  const r = await fetch(`/api/admin/children/${childId}`, {
+    method: "PUT",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+  return parseJson(r);
+}
+
+export async function adminDeleteChild(childId) {
+  const r = await fetch(`/api/admin/children/${childId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return parseJson(r);
+}
+
+export async function adminDeleteStory(storyId) {
+  const r = await fetch(`/api/admin/stories/${storyId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return parseJson(r);
+}
+
+export async function adminUpdateReport(reportId, status) {
+  const r = await fetch(`/api/admin/reports/${reportId}`, {
+    method: "PUT",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ status }),
+  });
+  return parseJson(r);
+}
+
+export async function adminDeleteReport(reportId) {
+  const r = await fetch(`/api/admin/reports/${reportId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  return parseJson(r);
+}
+
+export async function downloadDatabaseFile() {
+  const r = await fetch("/api/admin/database/download", { headers: authHeaders() });
+  if (!r.ok) throw new Error("Failed to download database file.");
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "kahani.db";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function runBenchmark(body) {

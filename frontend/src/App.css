@@ -402,3 +402,225 @@ h3{margin:0}
 @media (max-width:760px){
   .kids-grid{grid-template-columns:1fr}
 }
+
+
+/* ---------- Crisp SVG Icon Helpers, Compact Balanced Book & DB Explorer ---------- */
+.ic{display:inline-block;vertical-align:middle;flex-shrink:0}
+.ic-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:7px}
+.ic-head{display:inline-flex;align-items:center;gap:10px}
+.logo-badge{width:40px;height:40px;border-radius:14px;background:var(--green);color:#fff;display:grid;place-items:center;box-shadow:0 4px 10px #1E8C6933}
+.brand-logo{height:48px;width:auto;display:block;transition:transform .2s var(--ease)}
+.brand-logo:hover{transform:scale(1.03)}
+.foot-logo{height:44px}
+@media (max-width:480px){.brand-logo{height:40px}}
+.trust-item{display:inline-flex;align-items:center;gap:8px;color:var(--head)}
+.trust-item svg{color:var(--head2)}
+.tile-ic{display:grid;place-items:center;animation:float 4s ease-in-out infinite}
+.av{font-weight:700;font-size:18px;letter-spacing:.5px}
+.stars-row{display:inline-flex;gap:2px;align-items:center}
+.emblem-circle{width:68px;height:68px;border-radius:22px;background:var(--tint);color:var(--head2);display:inline-grid;place-items:center;margin:0 auto 10px}
+.vec-avatar{border-radius:50%;display:inline-grid;place-items:center;flex-shrink:0}
+.chip-av{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 6px}
+.narrow-wrap{max-width:860px}
+.reader-wrap{max-width:900px}
+
+/* Compact, balanced Hero Opening Book (Left: full picture, Right: Once upon a time...) */
+.book{width:clamp(260px,38vw,420px)!important;aspect-ratio:16/10.5}
+.bl{gap:4px;padding:10px}
+.bl-pic{padding:9px;background:#FFF9EC}
+.bl-pic img,.cov .back img{width:100%;height:100%;object-fit:cover;border-radius:10px;border:2px solid #E5D4B4;display:block}
+.cov .back{padding:9px;border:3px solid #E9D9B8;display:flex;align-items:center;justify-content:center}
+.br-story{gap:7px;padding:16px 14px;text-align:center}
+.book-emblem{width:34px;height:34px;border-radius:50%;background:#FFF0C9;color:#D98A00;display:grid;place-items:center}
+.book-line{width:52%;height:2px;background:#E6D2AE;border-radius:2px;margin:2px 0}
+.wr-story{font-size:clamp(16px,2.3vw,24px)!important;color:#5B3FA0;white-space:normal;line-height:1.2}
+.br-story small{font-size:clamp(10px,1.2vw,13px);color:#6E6299;line-height:1.4;max-width:18ch}
+.hero-mascot{right:-56px;bottom:-18px;width:clamp(68px,10vw,104px)}
+
+/* Phone preview with real story thumbnails */
+.phone div{gap:8px;padding:10px 8px}
+.phone img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px}
+
+/* Compact, balanced Featured Flipbook & Full Open Storybook Spread */
+.leaf{min-height:250px;border:2px solid var(--line)}
+.leaf-art{position:relative;overflow:hidden;background:#1F1A48}
+.leaf-art img{width:100%;height:100%;object-fit:cover;display:block}
+.leaf-head{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--head2)}
+.page-ribbon{position:absolute;top:12px;left:12px;background:#1A1542cc;color:#FFF3D6;font-size:12px;font-weight:600;padding:4px 11px;border-radius:999px;backdrop-filter:blur(4px)}
+
+.open-spread{max-width:780px;margin:0 auto;grid-template-columns:1fr 1fr!important;min-height:320px!important;box-shadow:0 14px 30px #1D5FA824;position:relative}
+.open-spread::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:14px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#00000018,transparent);pointer-events:none}
+.open-spread .flip-art{min-height:300px}
+.open-spread .flip-text{padding:22px 24px;background:var(--card)}
+.spread-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:10px;border-bottom:2px dashed var(--line);font-size:13px;font-weight:600;color:var(--soft)}
+.spread-book-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spread-chapter{background:var(--tint);color:var(--head);padding:2px 10px;border-radius:999px;flex-shrink:0}
+.spread-body{flex:1;display:flex;align-items:center;padding:8px 0}
+.spread-body p{font-size:clamp(17px,1.9vw,20px);line-height:1.7}
+.spread-body p.ur{font-size:clamp(19px,2.2vw,23px);line-height:2.4}
+.spread-lesson-tag{font-size:13px;font-weight:600;color:var(--head2)}
+
+/* Subtle instructor toggles & Database Explorer */
+.adv-toggle-wrap{display:flex;justify-content:center;padding-top:4px}
+.subtle-link{background:none;border:0;color:var(--soft);font-size:13px;font-weight:500;opacity:.78;padding:6px 10px;border-radius:8px;transition:opacity .2s,background .2s}
+.subtle-link:hover{opacity:1;background:var(--tint)}
+.foot-ic-link{display:inline-flex!important;align-items:center;gap:7px}
+.db-meta-bar{display:flex;gap:16px;flex-wrap:wrap;background:var(--tint);border:2px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:18px;font-size:14px}
+.db-meta-bar code{background:var(--card);padding:2px 7px;border-radius:6px;border:1px solid var(--line);font-size:13px}
+.db-table-wrap{background:var(--bg);border:2px solid var(--line);border-radius:18px;padding:16px}
+.mini-spin{width:20px;height:20px;border-radius:50%;border:3px solid #ffffff55;border-top-color:#fff;animation:spin .8s linear infinite;display:inline-block}
+.arrow{display:grid;place-items:center}
+.round{display:grid;place-items:center}
+
+@media (max-width:760px){
+  .open-spread{grid-template-columns:1fr!important}
+  .open-spread::after{display:none}
+  .open-spread .flip-art{min-height:220px}
+}
+
+
+/* ---------- Mobile Menu Backdrop & Enhanced Responsive Polish ---------- */
+.sheet-backdrop{position:fixed;inset:0;z-index:55;background:#0D0A2888;backdrop-filter:blur(3px)}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:2px solid var(--line);margin-bottom:4px}
+.sheet-close{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-size:17px;font-weight:700;display:grid;place-items:center}
+.sheet-link.active{color:var(--head2)}
+.sheet-auth-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.sheet-auth-row .btn{min-height:48px;font-size:16px;padding:6px 14px;margin-top:0}
+
+@media (max-width:760px){
+  body{font-size:16px}
+  .nav{padding:calc(8px + env(safe-area-inset-top,0px)) 14px 10px;gap:8px}
+  .brand-logo{height:38px}
+  .sw{width:60px;height:34px}
+  .sw i{width:26px;height:26px}
+  :root[data-theme="dark"] .sw i{transform:translateX(26px)}
+  .burger{width:42px;height:42px}
+
+  .wrap{padding:0 16px}
+  .hero{min-height:auto}
+  .hero-in{padding:92px 16px 64px}
+  .h-title{font-size:clamp(32px,9.5vw,46px)}
+  .lead{font-size:16px;margin:10px 0 18px;max-width:34ch}
+  .stage{margin-top:24px;width:100%;display:flex;justify-content:center}
+  .book{width:min(92vw,370px)!important;aspect-ratio:16/11}
+  .bl-pic,.cov .back{padding:6px}
+  .br-story{padding:10px 8px;gap:5px}
+  .book-emblem{width:28px;height:28px}
+  .book-emblem svg{width:15px;height:15px}
+  .wr-story{font-size:clamp(14px,4.2vw,19px)!important}
+  .br-story small{font-size:11px;line-height:1.3}
+
+  .trust{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;width:min(94%,460px);margin:-26px auto 0;border-radius:22px;padding:14px 16px;font-size:13.5px}
+  .trust-item{justify-content:flex-start;gap:7px}
+
+  .band{padding:42px 0;margin-top:-18px;border-radius:28px 28px 0 0}
+  .sec-h{font-size:clamp(24px,6.8vw,30px)}
+  .sub{font-size:15px;margin:4px 0 18px}
+
+  .topics{grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
+  .topic{padding:10px 8px 12px;border-radius:18px;font-size:14px}
+  .topic div{border-radius:14px}
+  .topic svg{width:32px;height:32px}
+
+  .story{flex:0 0 74%;border-radius:18px}
+  .tiles{grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
+  .tile div{border-radius:18px}
+  .tile-ic svg{width:34px;height:34px}
+
+  /* Featured Adventure flipbook */
+  .feature{padding:16px;border-radius:24px;gap:18px}
+  .leaf{grid-template-columns:1fr;min-height:auto}
+  .leaf-art{aspect-ratio:16/10;width:100%}
+  .leaf .txt{padding:16px;gap:8px}
+  .leaf .txt p{font-size:16.5px}
+  .leaf .txt p.ur{font-size:19px;line-height:2.25}
+  .f-right{text-align:center;display:flex;flex-direction:column;align-items:center}
+  .f-right h3{font-size:24px}
+  .f-right .seg{margin:0 auto 14px}
+
+  /* Reviews & CTA */
+  .reviews{gap:12px;margin-top:18px}
+  .review{padding:14px;border-radius:18px;font-size:15px}
+  .av{width:46px;height:46px;font-size:16px}
+
+  .go{padding:44px 0 64px;margin-top:-18px;border-radius:28px 28px 0 0}
+  .go-in{flex-direction:column;gap:20px}
+  .go-mascot{width:92px}
+  .phone{width:116px;transform:rotate(3deg)}
+  .go-txt .row{width:100%;flex-direction:column}
+  .go-txt .btn{width:100%}
+
+  .foot{padding:42px 0 calc(24px + env(safe-area-inset-bottom,0px));margin-top:-18px;border-radius:28px 28px 0 0}
+  .fgrid{gap:20px}
+  .foot a{padding:5px 0}
+
+  /* Inner Views: Create, Flipbook, Library, Kids, Auth, Benchmark */
+  .page-shell{padding:86px 0 54px}
+  .page-top{gap:8px;margin-bottom:14px}
+  .page-top .pill{min-height:38px;padding:4px 14px;font-size:14px}
+  .card-panel{border-radius:22px;padding:18px 15px;margin-bottom:16px}
+  .panel-title{font-size:clamp(21px,6vw,26px)}
+  .panel-sub{font-size:14.5px}
+
+  /* Prevent iOS auto-zoom on form focus */
+  .field input,.field select{font-size:16px!important}
+  .form-grid{grid-template-columns:1fr;gap:14px}
+  .chip{padding:6px 12px;font-size:14px}
+  .form-actions .btn{width:100%}
+
+  /* Open Storybook Spread on Mobile */
+  .reader-title-row{gap:10px;margin-bottom:14px}
+  .reader-title{font-size:clamp(22px,6.5vw,28px)}
+  .reader-moral{font-size:15px}
+  .safety-badge{flex-direction:row;padding:7px 12px;font-size:13px;border-radius:999px}
+  .open-spread{border-radius:20px;min-height:auto!important}
+  .open-spread .flip-art{aspect-ratio:4/3;min-height:0;width:100%}
+  .open-spread .flip-text{padding:16px;gap:12px}
+  .spread-top{font-size:12px;padding-bottom:8px}
+  .spread-body p{font-size:17px;line-height:1.65}
+  .spread-body p.ur{font-size:20px;line-height:2.25}
+  .ctrl{gap:16px;margin-top:14px}
+  .round{width:46px;height:46px}
+  .round.big{width:58px;height:58px}
+
+  /* Library & Kids */
+  .lib-grid,.kids-grid{grid-template-columns:1fr;gap:14px}
+  .kid-form{padding:14px}
+  .avatar-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .avatar-btn{width:100%;height:48px}
+  .guest-banner{flex-direction:column;align-items:stretch;text-align:center}
+
+  /* PDC Benchmark & Database Explorer */
+  .page-top .seg{width:100%;justify-content:center}
+  .page-top .seg button{flex:1;padding:6px 10px;font-size:14px}
+  .bench-controls{flex-direction:column;align-items:stretch;padding:14px}
+  .bench-controls .field{min-width:0}
+  .bench-controls .btn{width:100%}
+  .kpi-grid{grid-template-columns:repeat(2,1fr);gap:10px}
+  .kpi{padding:10px 12px}
+  .kpi b{font-size:20px}
+  .split-bar{height:34px;font-size:11px}
+  .db-meta-bar{flex-direction:column;gap:6px;font-size:13px}
+  .bench-table{font-size:12.5px}
+  .bench-table th,.bench-table td{padding:8px 9px;white-space:nowrap}
+}
+
+@media (max-width:440px){
+  .wrap{padding:0 12px}
+  .brand-logo{height:34px}
+  .topics{grid-template-columns:repeat(2,1fr);gap:10px}
+  .story{flex:0 0 84%}
+  .trust{grid-template-columns:1fr 1fr;font-size:12.5px;padding:12px}
+  .book{width:94vw!important}
+  .br-story small{font-size:10px}
+  .fgrid{grid-template-columns:1fr}
+  .btn{font-size:17px;padding:8px 22px;min-height:48px}
+}
+
+
+/* ---------- 18+ Checkbox & Email Verification Box ---------- */
+.check-field{display:flex;align-items:flex-start;gap:10px;background:var(--tint);border:2px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14.5px;font-weight:500;color:var(--ink);cursor:pointer}
+.check-field input{width:20px;height:20px;margin-top:2px;accent-color:var(--green);flex-shrink:0}
+.verify-code-box{background:var(--tint);border:2px dashed var(--green);border-radius:16px;padding:12px 16px;margin:12px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.verify-code-box small{color:var(--soft);font-size:13px}
+.verify-code-box b{font-size:28px;letter-spacing:6px;color:var(--head)}

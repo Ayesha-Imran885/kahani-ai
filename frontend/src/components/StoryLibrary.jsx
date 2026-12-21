@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
 import { deleteStory, getStoryPdfUrl, listStories } from "../api";
+import {
+  BookIcon,
+  ChevronLeftIcon,
+  ChildAvatarBadge,
+  DownloadIcon,
+  LockIcon,
+  PlusIcon,
+  RefreshIcon,
+  SparklesIcon,
+  TrashIcon,
+} from "./Icons";
 
 export default function StoryLibrary({
   user = null,
@@ -7,7 +18,6 @@ export default function StoryLibrary({
   initialChildFilter = null,
   onOpenStory,
   onCreateNew,
-  onBenchmark,
   onNeedLogin,
   onBack,
 }) {
@@ -21,6 +31,11 @@ export default function StoryLibrary({
   }, [initialChildFilter]);
 
   async function refresh(activeChild = childFilter) {
+    if (!user) {
+      setStories([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -51,34 +66,37 @@ export default function StoryLibrary({
     <section className="page-shell">
       <div className="wrap">
         <div className="page-top">
-          <button className="pill ghost" onClick={onBack}>
-            ← Back Home
+          <button className="pill ghost ic-btn" onClick={onBack}>
+            <ChevronLeftIcon size={18} /> Back Home
           </button>
           <div className="row">
-            <button className="pill ghost" onClick={() => refresh(childFilter)}>
-              🔄 Refresh
+            <button className="pill ghost ic-btn" onClick={() => refresh(childFilter)}>
+              <RefreshIcon size={16} /> Refresh
             </button>
-            <button className="pill yellow" onClick={onCreateNew}>
-              + Create Story
+            <button className="pill yellow ic-btn" onClick={onCreateNew}>
+              <PlusIcon size={17} /> Create Story
             </button>
           </div>
         </div>
 
         <div className="card-panel">
           <div className="panel-head">
-            <h1 className="panel-title">
-              📚 {user ? `${user.full_name}'s Storybook Library` : "Guest Storybook Library"}
+            <h1 className="panel-title ic-head">
+              <BookIcon size={28} />{" "}
+              {user ? `${user.full_name}'s Storybook Library` : "Storybook Library"}
             </h1>
             <p className="panel-sub">
               {user
-                ? "Your family's private saved stories stored in SQLite with illustrations, safety reports, and PDC metrics."
-                : "Guest stories are shown here. Log in to save private stories linked to your children's profiles."}
+                ? "Read your family's saved storybooks anytime or download them as printable PDFs."
+                : "Sign in to keep a private family library organized for each child."}
             </p>
           </div>
 
           {!user && (
             <div className="guest-banner">
-              <span>🔐 Want a private family library &amp; saved child profiles?</span>
+              <span className="ic-btn">
+                <LockIcon size={18} /> Want a private family library and saved child profiles?
+              </span>
               <button className="pill green" onClick={() => onNeedLogin("register")}>
                 Create Parent Account
               </button>
@@ -91,33 +109,37 @@ export default function StoryLibrary({
                 className={`chip ${childFilter === null ? "active" : ""}`}
                 onClick={() => setChildFilter(null)}
               >
-                📚 All Family Stories
+                All Family Stories
               </button>
               {childrenProfiles.map((c) => (
                 <button
                   key={c.id}
-                  className={`chip ${childFilter === c.id ? "active" : ""}`}
+                  className={`chip chip-av ${childFilter === c.id ? "active" : ""}`}
                   onClick={() => setChildFilter(c.id)}
                 >
-                  {c.avatar || "🌟"} {c.name} ({c.story_count})
+                  <ChildAvatarBadge avatarId={c.avatar} size={22} />
+                  <span>
+                    {c.name} ({c.story_count})
+                  </span>
                 </button>
               ))}
             </div>
           )}
 
-          {error && <div className="alert-err">⚠️ {error}</div>}
+          {error && <div className="alert-err">{error}</div>}
 
           {loading ? (
             <div className="loading-box">
               <div className="spinner" />
-              <b>Loading saved stories from SQLite...</b>
+              <b>Loading your storybooks...</b>
             </div>
           ) : stories.length === 0 ? (
             <div className="center-empty">
-              <h3>No saved stories yet!</h3>
-              <p>Create your first AI storybook and it will automatically be saved here.</p>
-              <button className="btn yellow" onClick={onCreateNew}>
-                ✨ Create First Story
+              <BookIcon size={44} />
+              <h3>No saved stories yet</h3>
+              <p>Create your first personalized storybook and it will appear right here.</p>
+              <button className="btn yellow ic-btn" onClick={onCreateNew}>
+                <SparklesIcon size={18} /> Create First Story
               </button>
             </div>
           ) : (
@@ -128,9 +150,9 @@ export default function StoryLibrary({
                     {st.coverUrl ? (
                       <img src={st.coverUrl} alt={st.title} loading="lazy" />
                     ) : (
-                      <span>📖</span>
+                      <BookIcon size={42} />
                     )}
-                    <span className="lib-mode">{st.execution_mode}</span>
+                    <span className="lib-mode">{st.language}</span>
                   </div>
                   <div className="lib-body">
                     <h3
@@ -140,35 +162,27 @@ export default function StoryLibrary({
                       {st.title}
                     </h3>
                     <small className="lib-meta">
-                      {st.child_name} (Age {st.age}) • {st.language} • {st.page_count} pages
+                      For {st.child_name} (Age {st.age}) · {st.topic} · {st.page_count} pages
                     </small>
-                    <div className="lib-stats">
-                      <span>⏱ {st.metrics?.total_time_sec ?? 0}s</span>
-                      <span>🧵 {st.workers_used}w</span>
-                      <span>🛡️ {st.safety?.score ?? 100}%</span>
-                    </div>
                     <div className="lib-actions">
                       <button className="pill green" onClick={() => onOpenStory(st)}>
-                        Read
+                        Read Story
                       </button>
                       <a
-                        className="pill ghost"
+                        className="pill ghost ic-btn"
                         href={getStoryPdfUrl(st.id)}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        PDF
+                        <DownloadIcon size={15} /> PDF
                       </a>
-                      <button className="pill ghost" onClick={() => onBenchmark(st)}>
-                        ⚡ PDC
-                      </button>
                       <button
                         className="icon-del"
                         onClick={() => handleDelete(st.id)}
                         title="Delete story"
                         aria-label="Delete story"
                       >
-                        🗑️
+                        <TrashIcon size={17} />
                       </button>
                     </div>
                   </div>

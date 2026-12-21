@@ -2,6 +2,7 @@ import json
 import os
 import re
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Any
 
 import requests
@@ -17,11 +18,11 @@ Return ONLY valid JSON (no markdown fences, no commentary) matching this exact s
     {
       "page_number": 1,
       "text": "2 to 3 simple, engaging sentences in the requested language.",
-      "imagePrompt": "Detailed English scene description for a children's 3D animated storybook illustration. Keep the main child character's appearance consistent across every page. No text or letters in the image."
+      "imagePrompt": "Bright, cheerful English scene description specifically matching this page's action and topic (e.g., washing hands with soap bubbles, tidying colorful toys, planting flowers). Always show happy, bright daylight or warm cozy lighting and a clear unique scene different from other pages. No text or letters in the image."
     }
   ]
 }
-Safety rules: strictly NO violence, scary monsters, weapons, blood, bullying, cruelty, or sad endings."""
+Safety rules: strictly NO violence, scary monsters, sad dark gloomy rooms, weapons, blood, bullying, cruelty, or sad endings."""
 
 
 def _extract_json(raw: str) -> dict[str, Any]:
@@ -35,53 +36,70 @@ def _extract_json(raw: str) -> dict[str, Any]:
     return json.loads(cleaned)
 
 
+def _single_gemini_call(prompt: str, api_key: str, model: str) -> tuple[dict[str, Any], str]:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.75,
+            "responseMimeType": "application/json",
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
+    }
+    resp = requests.post(url, json=payload, timeout=14)
+    if resp.status_code == 400:
+        # Retry once without thinkingConfig if model does not support it
+        payload["generationConfig"].pop("thinkingConfig", None)
+        resp = requests.post(url, json=payload, timeout=14)
+    if resp.status_code != 200:
+        try:
+            err_msg = resp.json().get("error", {}).get("message", resp.text[:160])
+        except Exception:
+            err_msg = resp.text[:160]
+        raise RuntimeError(f"HTTP {resp.status_code} ({model}): {err_msg}")
+    data = resp.json()
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise RuntimeError(f"Empty candidates from {model}")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = "".join(p.get("text", "") for p in parts)
+    parsed = _extract_json(text)
+    if not parsed.get("pages"):
+        raise RuntimeError(f"{model} returned JSON without pages")
+    return parsed, model
+
+
 def _call_gemini(prompt: str, api_key: str, model_name: str) -> tuple[dict[str, Any], str]:
+    """
+    Parallel Hedged Request pattern (PDC tail-latency optimization):
+    Races primary and backup fast Gemini models concurrently and returns
+    whichever valid JSON response arrives first.
+    """
     models_to_try = [model_name]
-    for fallback_model in (
-        "gemini-flash-lite-latest",
-        "gemini-3.1-flash-lite-preview",
-        "gemini-flash-latest",
-    ):
+    for fallback_model in ("gemini-flash-lite-latest", "gemini-3.1-flash-lite-preview"):
         if fallback_model not in models_to_try:
             models_to_try.append(fallback_model)
+    models_to_try = models_to_try[:2]
 
-    last_error = "Unknown Gemini API error"
-    for model in models_to_try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        payload = {
-            "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": 0.8,
-                "responseMimeType": "application/json",
-            },
-        }
-        try:
-            resp = requests.post(url, json=payload, timeout=30)
-            if resp.status_code == 200:
-                data = resp.json()
-                candidates = data.get("candidates") or []
-                if not candidates:
-                    last_error = "Empty candidates from Gemini"
-                    continue
-                parts = candidates[0].get("content", {}).get("parts", [])
-                text = "".join(p.get("text", "") for p in parts)
-                parsed = _extract_json(text)
-                if parsed.get("pages"):
-                    return parsed, model
-                last_error = "Gemini returned JSON without pages"
-            else:
+    errors: list[str] = []
+    pool = ThreadPoolExecutor(max_workers=len(models_to_try))
+    futures = [pool.submit(_single_gemini_call, prompt, api_key, m) for m in models_to_try]
+    pending = set(futures)
+    try:
+        while pending:
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            for fut in done:
                 try:
-                    err_msg = resp.json().get("error", {}).get("message", resp.text[:200])
-                except Exception:
-                    err_msg = resp.text[:200]
-                last_error = f"HTTP {resp.status_code} ({model}): {err_msg}"
-                if resp.status_code in (401, 403):
-                    break
-        except Exception as exc:
-            last_error = f"{model}: {exc}"
+                    result = fut.result()
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    return result
+                except Exception as exc:
+                    errors.append(str(exc))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
-    raise RuntimeError(last_error)
+    raise RuntimeError("; ".join(errors) or "Unknown Gemini API error")
 
 
 def _fallback_story(
@@ -230,6 +248,7 @@ def generate_story(
     age: str,
     language: str,
     page_count: int,
+    interests: str = "",
 ) -> dict[str, Any]:
     started = time.perf_counter()
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -242,6 +261,15 @@ def generate_story(
     ai_used = False
     ai_note = ""
 
+    age_num = int(re.sub(r"[^0-9]", "", str(age)) or "6")
+    age_style = (
+        "Use very short, gentle toddler-friendly sentences (1-2 tiny sentences per page, simple words)."
+        if age_num <= 5
+        else "Use clear, warm early-reader sentences (2-3 simple sentences per page)."
+        if age_num <= 8
+        else "Use engaging, imaginative sentences suitable for an older child (3 sentences per page with a thoughtful moral)."
+    )
+
     if api_key:
         lang_hint = (
             "Write 'title', 'moral', and every page's 'text' in natural, simple Urdu script (اردو). Keep 'imagePrompt' in English."
@@ -250,10 +278,12 @@ def generate_story(
             if language == "Roman Urdu"
             else "Write everything in simple, warm English."
         )
+        interest_line = f"- Child's favorite things/interests: {interests}\n" if interests.strip() else ""
         user_prompt = (
             f"Create a children's storybook with EXACTLY {page_count} pages.\n"
             f"- Child's name (main character): {child_name or 'Zaara'}\n"
-            f"- Child's age: {age} years old\n"
+            f"- Child's age: {age_num} years old. {age_style}\n"
+            f"{interest_line}"
             f"- Moral lesson / theme: {topic}\n"
             f"- Language instruction: {lang_hint}\n"
             f"Ensure each page has a vivid, unique, child-friendly English 'imagePrompt' describing that page's scene."

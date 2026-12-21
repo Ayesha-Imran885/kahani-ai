@@ -1,3 +1,5 @@
+import base64
+import io
 import os
 from pathlib import Path
 from typing import Any
@@ -19,9 +21,27 @@ from reportlab.platypus import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-GENERATED_ROOT = BASE_DIR.parent / "generated_stories"
+GENERATED_ROOT = (
+    Path("/tmp/generated_stories")
+    if os.getenv("VERCEL")
+    else (BASE_DIR.parent / "generated_stories")
+)
 PDF_DIR = GENERATED_ROOT / "pdfs"
 PDF_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _page_image_source(page: dict[str, Any]):
+    local_path = page.get("localPath")
+    if local_path and Path(local_path).exists():
+        return str(local_path)
+    url = str(page.get("imageUrl") or "")
+    if url.startswith("data:image/") and "," in url:
+        try:
+            raw = base64.b64decode(url.split(",", 1)[1])
+            return io.BytesIO(raw)
+        except Exception:
+            return None
+    return None
 
 
 def _register_unicode_font() -> tuple[str, str]:
@@ -161,9 +181,11 @@ def export_story_pdf(story: dict[str, Any]) -> Path:
     elements.append(Spacer(1, 0.2 * inch))
 
     pages = story.get("pages", [])
-    if pages and pages[0].get("localPath") and Path(pages[0]["localPath"]).exists():
-        elements.append(RLImage(pages[0]["localPath"], width=5.6 * inch, height=3.67 * inch))
-        elements.append(Spacer(1, 0.25 * inch))
+    if pages:
+        cover_src = _page_image_source(pages[0])
+        if cover_src is not None:
+            elements.append(RLImage(cover_src, width=5.6 * inch, height=3.67 * inch))
+            elements.append(Spacer(1, 0.25 * inch))
 
     elements.append(
         Paragraph(_escape_xml(f"Moral: {story.get('moral', '')}"), moral_style)
@@ -201,9 +223,9 @@ def export_story_pdf(story: dict[str, Any]) -> Path:
         elements.append(
             Paragraph(f"Page {pg.get('page_number', idx)} of {len(pages)}", page_head_style)
         )
-        local_path = pg.get("localPath")
-        if local_path and Path(local_path).exists():
-            elements.append(RLImage(local_path, width=6.2 * inch, height=4.06 * inch))
+        img_src = _page_image_source(pg)
+        if img_src is not None:
+            elements.append(RLImage(img_src, width=6.2 * inch, height=4.06 * inch))
             elements.append(Spacer(1, 0.2 * inch))
 
         elements.append(Paragraph(_escape_xml(pg.get("text", "")), body_style))

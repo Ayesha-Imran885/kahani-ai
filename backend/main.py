@@ -24,7 +24,11 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
-GENERATED_DIR = PROJECT_ROOT / "generated_stories"
+GENERATED_DIR = (
+    Path("/tmp/generated_stories")
+    if os.getenv("VERCEL")
+    else (PROJECT_ROOT / "generated_stories")
+)
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
 (GENERATED_DIR / "images").mkdir(parents=True, exist_ok=True)

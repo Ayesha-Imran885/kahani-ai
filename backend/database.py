@@ -6,7 +6,12 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-DB_PATH = Path(os.getenv("DATABASE_PATH", str(Path(__file__).resolve().parent / "kahani.db")))
+_DEFAULT_DB = (
+    "/tmp/kahani.db"
+    if os.getenv("VERCEL")
+    else str(Path(__file__).resolve().parent / "kahani.db")
+)
+DB_PATH = Path(os.getenv("DATABASE_PATH", _DEFAULT_DB))
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 _DB_LOCK = threading.Lock()
 

@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import math
@@ -14,9 +15,18 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import database
 
 BASE_DIR = Path(__file__).resolve().parent
-GENERATED_ROOT = BASE_DIR.parent / "generated_stories"
+IS_VERCEL = bool(os.getenv("VERCEL"))
+GENERATED_ROOT = Path("/tmp/generated_stories") if IS_VERCEL else (BASE_DIR.parent / "generated_stories")
 IMAGES_DIR = GENERATED_ROOT / "images"
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _to_inline_data_url(img_bytes: bytes) -> str:
+    img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=82, optimize=True)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/jpeg;base64,{b64}"
 
 
 def _prompt_hash(prompt: str) -> str:
@@ -242,6 +252,8 @@ def generate_page_image(
         fallback_used = True
 
     local_path.write_bytes(img_bytes)
+    if IS_VERCEL:
+        image_url = _to_inline_data_url(img_bytes)
 
     if save_to_cache:
         database.save_cached_image(

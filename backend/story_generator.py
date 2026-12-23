@@ -47,11 +47,11 @@ def _single_gemini_call(prompt: str, api_key: str, model: str) -> tuple[dict[str
             "thinkingConfig": {"thinkingBudget": 0},
         },
     }
-    resp = requests.post(url, json=payload, timeout=14)
+    resp = requests.post(url, json=payload, timeout=22)
     if resp.status_code == 400:
         # Retry once without thinkingConfig if model does not support it
         payload["generationConfig"].pop("thinkingConfig", None)
-        resp = requests.post(url, json=payload, timeout=14)
+        resp = requests.post(url, json=payload, timeout=22)
     if resp.status_code != 200:
         try:
             err_msg = resp.json().get("error", {}).get("message", resp.text[:160])

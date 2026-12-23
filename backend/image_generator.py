@@ -21,7 +21,7 @@ IMAGES_DIR = GENERATED_ROOT / "images"
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 SCENES_DIR = BASE_DIR / "assets" / "scenes"
 
-# 7 visually-verified, child-safe, watermark-free 3D Pixar-style storybook scenes
+# Curated child-safe fallback scenes (only used if all remote AI image providers are unavailable)
 SCENE_LIBRARY = [
     ("garden.jpg", ["garden", "flower", "butterfl", "morning", "rose", "path", "nature", "clean", "sun"]),
     ("kite.jpg", ["kite", "park", "wind", "play", "friend", "hill", "meadow", "sky", "happy"]),
@@ -34,35 +34,25 @@ SCENE_LIBRARY = [
 
 
 def assign_unique_scene_indices(pages: list[dict[str, Any]]) -> list[int]:
-    """
-    Assigns a strictly unique scene index (0..6) to every page in a story
-    by matching prompt keywords first without ever reusing a scene in the same story.
-    Guarantees 0% duplicate images across up to 7 pages.
-    """
     used: set[int] = set()
     assigned: list[int] = []
     n = len(SCENE_LIBRARY)
 
     for idx, pg in enumerate(pages):
         prompt_low = str(pg.get("imagePrompt") or pg.get("text") or "").lower()
-        # Rank scenes by keyword match count
         scored = []
         for s_idx, (_fname, keywords) in enumerate(SCENE_LIBRARY):
             score = sum(1 for k in keywords if k in prompt_low)
             scored.append((score, s_idx))
-        # Prefer highest keyword match that has NOT been used yet
         scored.sort(key=lambda x: (-x[0], (x[1] - idx) % n))
 
         chosen = None
-        for score, s_idx in scored:
+        for _score, s_idx in scored:
             if s_idx not in used:
                 chosen = s_idx
                 break
-
         if chosen is None:
-            # Only possible if a story has >7 pages (e.g., 8 pages)
             chosen = idx % n
-
         used.add(chosen)
         assigned.append(chosen)
 
@@ -70,7 +60,7 @@ def assign_unique_scene_indices(pages: list[dict[str, Any]]) -> list[int]:
 
 
 def _prompt_hash(prompt: str, page_number: int = 1, scene_index: Optional[int] = None) -> str:
-    tag = f"v5-flux-p{page_number}"
+    tag = f"v6-ai-p{page_number}"
     normalized = f"{tag}:{' '.join(prompt.strip().lower().split())}"
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
 
@@ -81,6 +71,19 @@ def _to_inline_data_url(img_bytes: bytes) -> str:
     img.save(buf, format="JPEG", quality=85, optimize=True)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     return f"data:image/jpeg;base64,{b64}"
+
+
+def _build_storybook_prompt(prompt: str) -> str:
+    clean = (
+        prompt.replace("photorealistic", "")
+        .replace("3D animated movie style", "")
+        .strip()
+    )
+    return (
+        f"adorable colorful children's picture book illustration, {clean}, "
+        f"warm cheerful Disney Pixar storybook cartoon style, bright sunny pastel lighting, "
+        f"smiling expressive child-friendly characters, full rich background, no text, no letters, no watermark"
+    )
 
 
 def _clean_crop_external_image(raw_bytes: bytes, crop_bottom_ratio: float = 0.0) -> bytes:
@@ -109,44 +112,108 @@ def _clean_crop_external_image(raw_bytes: bytes, crop_bottom_ratio: float = 0.0)
     return buf.getvalue()
 
 
+def _try_cloudflare_flux(prompt: str, account_id: str, api_token: str) -> bytes:
+    """
+    Cloudflare Workers AI — @cf/black-forest-labs/flux-1-schnell
+    100% Free tier (10,000 neurons/day, no credit card), fast parallel execution, zero watermark!
+    """
+    url = (
+        f"https://api.cloudflare.com/client/v4/accounts/{account_id}"
+        f"/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    )
+    headers = {
+        "Authorization": f"Bearer {api_token}",
+        "Content-Type": "application/json",
+    }
+    resp = requests.post(
+        url,
+        headers=headers,
+        json={"prompt": _build_storybook_prompt(prompt)},
+        timeout=25,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"Cloudflare HTTP {resp.status_code}: {resp.text[:140]}")
+
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "image" in ctype:
+        return _clean_crop_external_image(resp.content, crop_bottom_ratio=0.0)
+
+    data = resp.json()
+    b64_img = (data.get("result") or {}).get("image")
+    if not b64_img:
+        raise RuntimeError("Cloudflare response missing result.image")
+    raw = base64.b64decode(b64_img)
+    return _clean_crop_external_image(raw, crop_bottom_ratio=0.0)
+
+
+def _try_pollinations_with_key(prompt: str, api_key: str, seed: int) -> bytes:
+    """
+    Pollinations AI authenticated API (enter.pollinations.ai free key).
+    Unlocks 20 req/min & parallel multi-page generation without the 45s anonymous IP limit!
+    """
+    styled = _build_storybook_prompt(prompt)
+    encoded = urllib.parse.quote(styled, safe="")
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "User-Agent": "KahaniAI-Storybook/6.0",
+    }
+    endpoints = [
+        f"https://gen.pollinations.ai/image/{encoded}?model=flux&width=768&height=660&nologo=true&seed={seed}",
+        f"https://image.pollinations.ai/prompt/{encoded}?model=flux&width=768&height=660&nologo=true&seed={seed}",
+    ]
+    last_err = "Pollinations key error"
+    for url in endpoints:
+        try:
+            resp = requests.get(url, headers=headers, timeout=22)
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if resp.status_code == 200 and "image" in ctype:
+                return _clean_crop_external_image(resp.content, crop_bottom_ratio=0.14)
+            last_err = f"Pollinations HTTP {resp.status_code}: {resp.text[:120]}"
+        except Exception as exc:
+            last_err = str(exc)
+    raise RuntimeError(last_err)
+
+
 def _try_huggingface(prompt: str, token: str) -> bytes:
-    model = os.getenv("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell").strip()
-    url = f"https://router.huggingface.co/hf-inference/models/{model}"
-    headers = {"Authorization": f"Bearer {token}", "Accept": "image/png"}
-    resp = requests.post(url, headers=headers, json={"inputs": prompt}, timeout=16)
+    url = "https://router.huggingface.co/fal-ai/fal-ai/flux/schnell"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    resp = requests.post(
+        url,
+        headers=headers,
+        json={"prompt": _build_storybook_prompt(prompt), "image_size": "landscape_4_3"},
+        timeout=18,
+    )
     if resp.status_code != 200:
         raise RuntimeError(f"HF HTTP {resp.status_code}")
-    return _clean_crop_external_image(resp.content, crop_bottom_ratio=0.0)
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "image" in ctype:
+        return _clean_crop_external_image(resp.content, crop_bottom_ratio=0.0)
+    data = resp.json()
+    img_url = (data.get("images") or [{}])[0].get("url")
+    if not img_url:
+        raise RuntimeError("HF response missing image URL")
+    img_resp = requests.get(img_url, timeout=15)
+    if img_resp.status_code != 200:
+        raise RuntimeError(f"HF image download HTTP {img_resp.status_code}")
+    return _clean_crop_external_image(img_resp.content, crop_bottom_ratio=0.0)
 
 
-def _try_pollinations(prompt: str, seed: int) -> bytes:
-    """
-    Uses Pollinations Flux model with bright, cheerful 2D watercolor children's
-    cartoon framing (prevents creepy realistic faces) and crops bottom 14%
-    to completely remove the pollinations.ai watermark.
-    """
-    clean_scene = prompt.replace("3D animated movie style", "").replace("photorealistic", "").strip()
-    styled = (
-        f"cute 2D watercolor children picture book cartoon illustration, "
-        f"{clean_scene}, bright cheerful sunny pastel colors, smiling friendly cartoon character, "
-        f"full colorful storybook background, whimsical kids book art, no text, no watermark"
-    )
+def _try_pollinations_anonymous(prompt: str, seed: int) -> bytes:
+    styled = _build_storybook_prompt(prompt)
     encoded = urllib.parse.quote(styled, safe="")
     url = (
         f"https://image.pollinations.ai/prompt/{encoded}"
         f"?width=768&height=660&model=flux&nologo=true&seed={seed}"
     )
-    resp = requests.get(
-        url,
-        timeout=14,
-        headers={"User-Agent": "KahaniAI-Storybook/5.0"},
-    )
+    resp = requests.get(url, timeout=14, headers={"User-Agent": "KahaniAI-Storybook/6.0"})
     if resp.status_code != 200:
         raise RuntimeError(f"Pollinations HTTP {resp.status_code}")
     ctype = (resp.headers.get("content-type") or "").lower()
     if "image" not in ctype:
         raise RuntimeError("Pollinations returned non-image response")
-    # Crop bottom 14% so pollinations.ai watermark is 100% removed
     return _clean_crop_external_image(resp.content, crop_bottom_ratio=0.14)
 
 
@@ -155,11 +222,6 @@ def _render_curated_storybook_art(
     page_number: int,
     scene_index: Optional[int] = None,
 ) -> bytes:
-    """
-    Renders a verified, child-safe 3D Pixar-style storybook illustration with
-    multi-pass Pillow enhancement (color warmth, crisp Lanczos anti-aliasing,
-    unsharp detail polish) that releases the Python GIL for genuine ThreadPoolExecutor concurrency.
-    """
     idx = (
         scene_index % len(SCENE_LIBRARY)
         if scene_index is not None
@@ -168,7 +230,6 @@ def _render_curated_storybook_art(
     scene_path = SCENES_DIR / SCENE_LIBRARY[idx][0]
     if scene_path.exists():
         img = Image.open(scene_path).convert("RGB")
-        # Multi-pass high-res Pillow pipeline (releases GIL in C backend for authentic parallel speedup)
         hi = img.resize((1200, 900), Image.Resampling.LANCZOS)
         hi = ImageEnhance.Color(hi).enhance(1.05)
         hi = ImageEnhance.Brightness(hi).enhance(1.02)
@@ -194,10 +255,13 @@ def generate_page_image(
     scene_index: Optional[int] = None,
 ) -> dict[str, Any]:
     """
-    Generates a clean, child-safe, watermark-free illustration for a story page with:
+    Multi-provider Fault-Tolerant AI Image Pipeline:
       1. SQLite + Disk Cache lookup (when use_cache=True)
-      2. Optional Hugging Face API (if HF_API_TOKEN is configured)
-      3. Visually-verified 7-scene 3D Storybook Studio renderer (zero creepy faces, zero duplicates)
+      2. Cloudflare Workers AI FLUX.1-schnell (if CF_ACCOUNT_ID + CF_API_TOKEN set) — FREE, fast parallel, zero watermark
+      3. Pollinations AI with Free API Key (if POLLINATIONS_API_KEY set) — FREE, 20 req/min
+      4. Hugging Face Inference Providers (if HF_API_TOKEN set)
+      5. Pollinations Anonymous (rate-limited fallback)
+      6. Curated 7-scene 3D Storybook Studio (offline safety net)
     """
     started = time.perf_counter()
     p_hash = _prompt_hash(prompt, page_number=page_number, scene_index=scene_index)
@@ -221,40 +285,65 @@ def generate_page_image(
                 "duration_sec": elapsed,
             }
 
+    cf_account = os.getenv("CF_ACCOUNT_ID", "").strip()
+    cf_token = os.getenv("CF_API_TOKEN", "").strip()
+    poll_key = os.getenv("POLLINATIONS_API_KEY", "").strip()
     hf_token = os.getenv("HF_API_TOKEN", "").strip()
-    allow_pollinations = os.getenv("ENABLE_POLLINATIONS", "true").strip().lower() != "false"
+    allow_anon_poll = os.getenv("ENABLE_POLLINATIONS", "true").strip().lower() != "false"
+
     img_bytes: bytes | None = None
-    provider = "pollinations_flux"
+    provider = "storybook_studio"
     retries = 0
     fallback_used = False
     errors: list[str] = []
+    seed = (int(p_hash[:6], 16) + page_number * 47) % 100000
 
     if not force_local_fallback:
-        if hf_token:
+        # Provider 1: Cloudflare Workers AI (FLUX.1-schnell — fastest & cleanest parallel free API!)
+        if cf_account and cf_token:
             for attempt in range(max_retries):
                 try:
-                    img_bytes = _try_huggingface(prompt, hf_token)
-                    provider = "huggingface"
+                    img_bytes = _try_cloudflare_flux(prompt, cf_account, cf_token)
+                    provider = "cloudflare_flux"
                     break
                 except Exception as exc:
                     errors.append(str(exc))
                     retries += 1
                     if attempt < max_retries - 1:
-                        time.sleep(0.3)
+                        time.sleep(0.4)
 
-        if img_bytes is None and allow_pollinations:
-            seed = (int(p_hash[:6], 16) + page_number * 47) % 100000
-            for attempt in range(2):
+        # Provider 2: Pollinations AI with Free API Key (enter.pollinations.ai)
+        if img_bytes is None and poll_key:
+            for attempt in range(max_retries):
                 try:
-                    img_bytes = _try_pollinations(prompt, seed=seed + attempt * 13)
-                    provider = "pollinations_flux"
+                    img_bytes = _try_pollinations_with_key(prompt, poll_key, seed=seed + attempt * 17)
+                    provider = "pollinations_api"
                     break
                 except Exception as exc:
                     errors.append(str(exc))
                     retries += 1
-                    if attempt == 0:
-                        time.sleep(1.1)
+                    if attempt < max_retries - 1:
+                        time.sleep(0.6)
 
+        # Provider 3: Hugging Face (if user has HF credits)
+        if img_bytes is None and hf_token:
+            try:
+                img_bytes = _try_huggingface(prompt, hf_token)
+                provider = "huggingface"
+            except Exception as exc:
+                errors.append(str(exc))
+                retries += 1
+
+        # Provider 4: Pollinations Anonymous (only if no dedicated image key worked)
+        if img_bytes is None and allow_anon_poll and not poll_key:
+            try:
+                img_bytes = _try_pollinations_anonymous(prompt, seed=seed)
+                provider = "pollinations_flux"
+            except Exception as exc:
+                errors.append(str(exc))
+                retries += 1
+
+    # Provider 5: Curated Storybook Studio offline fallback
     if img_bytes is None:
         img_bytes = _render_curated_storybook_art(
             prompt, page_number=page_number, scene_index=scene_index

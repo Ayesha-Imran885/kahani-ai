@@ -72,9 +72,9 @@ export default function CreateStory({
     (initialChild?.favorite_theme || initialTopic || "Honesty").slice(0, MAX_TOPIC_CHARS)
   );
   const [lang, setLang] = useState(defaultChild?.preferred_lang || "English");
-  const [pages, setPages] = useState(4);
+  const [pages, setPages] = useState(6);
   const [mode, setMode] = useState("parallel_cached");
-  const [workers, setWorkers] = useState(4);
+  const [workers, setWorkers] = useState(6);
 
   const [loading, setLoading] = useState(false);
   const [stageIdx, setStageIdx] = useState(0);
@@ -353,12 +353,12 @@ export default function CreateStory({
               </label>
 
               <label className="field">
-                <span>Story Length</span>
+                <span>Story Length (3–12 Pages)</span>
                 <div className="range-row">
                   <input
                     type="range"
                     min={3}
-                    max={6}
+                    max={12}
                     value={pages}
                     onChange={(e) => setPages(Number(e.target.value))}
                     disabled={loading}
@@ -426,7 +426,7 @@ export default function CreateStory({
                 <div className="worker-picker">
                   <span>Worker Threads (N):</span>
                   <div className="seg">
-                    {[2, 3, 4, 6].map((w) => (
+                    {[2, 4, 6, 8, 12].map((w) => (
                       <button
                         type="button"
                         key={w}
@@ -434,7 +434,7 @@ export default function CreateStory({
                         onClick={() => setWorkers(w)}
                         disabled={loading}
                       >
-                        {w} Workers
+                        {w}
                       </button>
                     ))}
                   </div>

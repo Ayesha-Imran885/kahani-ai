@@ -140,9 +140,9 @@ class StoryRequest(BaseModel):
     child_id: int = Field(..., ge=1)
     topic: str = Field(..., min_length=2, max_length=60)
     lang: Literal["English", "Urdu", "Roman Urdu"] = "English"
-    pages: int = Field(default=4, ge=3, le=6)
+    pages: int = Field(default=6, ge=3, le=12)
     mode: Literal["sequential", "parallel", "parallel_cached"] = "parallel_cached"
-    workers: int = Field(default=4, ge=1, le=6)
+    workers: int = Field(default=6, ge=1, le=12)
 
 
 class ReportStoryRequest(BaseModel):
@@ -165,8 +165,8 @@ class AdminReportUpdateRequest(BaseModel):
 class BenchmarkRequest(BaseModel):
     story_id: Optional[int] = None
     topic: str = Field(default="Honesty", min_length=1, max_length=60)
-    page_count: int = Field(default=4, ge=2, le=6)
-    workers: int = Field(default=4, ge=2, le=6)
+    page_count: int = Field(default=6, ge=2, le=12)
+    workers: int = Field(default=6, ge=2, le=12)
 
 
 class TtsRequest(BaseModel):
@@ -812,6 +812,12 @@ def run_benchmark(
             "children celebrating together under glowing golden garden lanterns at twilight",
             "a child smiling peacefully beside a cozy window under a crescent moon",
             "happy friends sharing fruit beneath a giant magical glowing tree",
+            "a cheerful child sailing a little wooden boat across a sparkling blue lake",
+            "two friends painting a bright rainbow mural together in a sunny courtyard",
+            "a child planting tiny flower seeds with a watering can in a green backyard",
+            "cute forest animals gathering around a glowing campfire listening to a story",
+            "a joyful family baking warm cookies together in a cozy sunlit kitchen",
+            "a happy child dreaming peacefully beneath twinkling stars and floating clouds",
         ]
         pages = [
             {

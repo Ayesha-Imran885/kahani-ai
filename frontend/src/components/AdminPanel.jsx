@@ -714,6 +714,8 @@ export default function AdminPanel({ user, onAdminLoggedIn, onOpenStory, onBack 
                     <option value={3}>3 Pages</option>
                     <option value={4}>4 Pages</option>
                     <option value={6}>6 Pages</option>
+                    <option value={8}>8 Pages</option>
+                    <option value={12}>12 Pages</option>
                   </select>
                 </label>
                 <label className="field">
@@ -722,6 +724,8 @@ export default function AdminPanel({ user, onAdminLoggedIn, onOpenStory, onBack 
                     <option value={2}>2 Workers</option>
                     <option value={4}>4 Workers</option>
                     <option value={6}>6 Workers</option>
+                    <option value={8}>8 Workers</option>
+                    <option value={12}>12 Workers</option>
                   </select>
                 </label>
                 <button className="btn yellow" onClick={handleRunBench} disabled={benchRunning}>

@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -70,15 +71,19 @@ def generate_images_parallel(
     Dispatches all page illustration tasks concurrently across N worker threads,
     then synchronizes and reorders results by page_number.
     """
-    effective_workers = max(1, min(int(max_workers), len(pages) or 1, 8))
+    effective_workers = max(1, min(int(max_workers), len(pages) or 1, 12))
     scene_plan = assign_unique_scene_indices(pages)
     batch_start = time.perf_counter()
 
     def _worker_task(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
         idx, pg = item
         worker_label = _friendly_worker_name(threading.current_thread().name)
-        # Micro-stagger concurrent network bursts (0.45s) to respect free image API rate limits
-        if not use_cache and idx > 0:
+        # Only stagger anonymous Pollinations; dedicated APIs (Cloudflare / Pollinations key) run full-speed concurrently!
+        has_dedicated_key = bool(
+            (os.getenv("CF_ACCOUNT_ID", "").strip() and os.getenv("CF_API_TOKEN", "").strip())
+            or os.getenv("POLLINATIONS_API_KEY", "").strip()
+        )
+        if not use_cache and not has_dedicated_key and idx > 0:
             time.sleep(min(idx * 0.45, 2.0))
         t0 = time.perf_counter() - batch_start
         res = generate_page_image(
@@ -133,7 +138,7 @@ def run_pdc_benchmark(
       - V3: Parallel + Cache + Fault Tolerance (hits SQLite/disk cache)
     Computes Speedup, Efficiency, and Amdahl's Law theoretical bounds.
     """
-    effective_workers = max(1, min(int(workers), len(pages) or 1, 8))
+    effective_workers = max(1, min(int(workers), len(pages) or 1, 12))
 
     # V1: Sequential baseline (no cache read/write)
     v1 = generate_images_sequential(

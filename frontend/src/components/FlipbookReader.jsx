@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchTtsAudioBlob, getStoryPdfUrl, reportStory } from "../api";
 import {
+  ActivityIcon,
   BookIcon,
   CheckIcon,
   ChevronLeftIcon,
@@ -21,7 +22,7 @@ const REPORT_REASONS = [
   "Other concern",
 ];
 
-export default function FlipbookReader({ story, onBack, onCreateNew }) {
+export default function FlipbookReader({ story, onBack, onBenchmark, onCreateNew }) {
   const [pageIdx, setPageIdx] = useState(0);
   const [dir, setDir] = useState(1);
   const [speaking, setSpeaking] = useState(false);
@@ -43,7 +44,12 @@ export default function FlipbookReader({ story, onBack, onCreateNew }) {
   const pages = story?.pages || [];
   const current = pages[pageIdx] || {};
   const isUrdu = story?.language === "Urdu";
+  const metrics = story?.metrics || {};
   const safety = story?.safety || {};
+  const maxOffset = Math.max(
+    metrics.image_gen_time_sec || 0.01,
+    ...pages.map((p) => p.end_offset_sec || 0.01)
+  );
 
   function stopSpeech() {
     try {
@@ -383,6 +389,79 @@ export default function FlipbookReader({ story, onBack, onCreateNew }) {
             </div>
 
             {ttsNotice && <p className="tts-note">{ttsNotice}</p>}
+          </div>
+        </div>
+
+        {/* Clean PDC Execution Summary & Worker Gantt Timeline right below the storybook */}
+        <div className="card-panel telemetry-panel">
+          <div className="pdc-box-head">
+            <h3 className="ic-head">
+              <ActivityIcon size={20} /> Parallel Execution Summary (PDC Metrics)
+            </h3>
+            {onBenchmark && (
+              <button className="pill ghost ic-btn" onClick={() => onBenchmark(story)}>
+                <ActivityIcon size={15} /> Compare V1 vs V2 vs V3
+              </button>
+            )}
+          </div>
+
+          <div className="kpi-grid">
+            <div className="kpi">
+              <small>Execution Mode</small>
+              <b style={{ fontSize: 17 }}>{metrics.execution_mode || story.execution_mode}</b>
+            </div>
+            <div className="kpi">
+              <small>Story LLM (Serial)</small>
+              <b>{metrics.story_gen_time_sec ?? 0}s</b>
+            </div>
+            <div className="kpi">
+              <small>Images Batch Time</small>
+              <b>{metrics.image_gen_time_sec ?? 0}s</b>
+            </div>
+            <div className="kpi accent">
+              <small>Est. Parallel Speedup</small>
+              <b>{metrics.estimated_parallel_speedup ?? 1}x</b>
+            </div>
+            <div className="kpi">
+              <small>Workers / Cache Hits</small>
+              <b>
+                {metrics.workers_used ?? 1}w / {metrics.cache_hits ?? 0}
+              </b>
+            </div>
+          </div>
+
+          <div className="gantt">
+            <div className="gantt-title">
+              <span>Worker Thread Timeline (0s → {maxOffset.toFixed(2)}s)</span>
+              <span>Total: {metrics.total_time_sec ?? 0}s</span>
+            </div>
+            {pages.map((pg) => {
+              const leftPct = ((pg.start_offset_sec || 0) / maxOffset) * 100;
+              const widthPct = Math.max(
+                4,
+                (((pg.end_offset_sec || pg.duration_sec || 0.01) - (pg.start_offset_sec || 0)) /
+                  maxOffset) *
+                  100
+              );
+              return (
+                <div className="gantt-row" key={pg.page_number}>
+                  <span className="gantt-label">
+                    Page {pg.page_number} ({pg.worker || "MainThread"})
+                  </span>
+                  <div className="gantt-track">
+                    <div
+                      className={`gantt-bar ${pg.cache_hit ? "cached" : metrics.execution_mode === "sequential" ? "seq" : ""}`}
+                      style={{
+                        left: `${leftPct}%`,
+                        width: `${Math.min(100 - leftPct, widthPct)}%`,
+                      }}
+                    >
+                      {pg.duration_sec}s
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

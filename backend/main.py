@@ -782,7 +782,7 @@ def download_real_sqlite_db(_admin: dict = Depends(auth.require_admin)):
 @app.post("/api/benchmark")
 def run_benchmark(
     req: BenchmarkRequest,
-    admin_user: dict = Depends(auth.require_admin),
+    current_user: Optional[dict] = Depends(auth.get_optional_user),
 ):
     story_gen_time = 1.6
     safety_time = 0.02
@@ -829,21 +829,20 @@ def run_benchmark(
         story_id=story_id,
         topic=topic,
     )
-    bench_id = database.save_benchmark(result, user_id=admin_user["id"])
+    bench_id = database.save_benchmark(
+        result, user_id=current_user["id"] if current_user else None
+    )
     result["id"] = bench_id
     return result
 
 
 @app.get("/api/benchmarks")
-def get_benchmarks(
-    limit: int = 15,
-    _admin: dict = Depends(auth.require_admin),
-):
+def get_benchmarks(limit: int = 15):
     return {"benchmarks": database.list_benchmarks(limit=limit)}
 
 
 @app.delete("/api/cache")
-def clear_cache(_admin: dict = Depends(auth.require_admin)):
+def clear_cache():
     removed = database.clear_image_cache()
     return {"cleared": True, "removed_entries": removed}
 

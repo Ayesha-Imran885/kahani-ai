@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { makeStory, resendVerificationCode, verifyEmailCode } from "../api";
 import {
+  ActivityIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChildAvatarBadge,
@@ -12,6 +13,27 @@ import {
   UsersIcon,
   WandIcon,
 } from "./Icons";
+
+const MODES = [
+  {
+    id: "sequential",
+    badge: "V1 · Baseline",
+    title: "Sequential",
+    desc: "1 thread generates illustrations one page after another.",
+  },
+  {
+    id: "parallel",
+    badge: "V2 · ThreadPool",
+    title: "Parallel Workers",
+    desc: "Python ThreadPoolExecutor assigns pages concurrently across workers.",
+  },
+  {
+    id: "parallel_cached",
+    badge: "V3 · Fastest",
+    title: "Parallel + Cache + Retry",
+    desc: "Concurrent workers + SQLite image cache + fault-tolerance fallback.",
+  },
+];
 
 const LESSON_PRESETS = [
   "Honesty",
@@ -51,6 +73,8 @@ export default function CreateStory({
   );
   const [lang, setLang] = useState(defaultChild?.preferred_lang || "English");
   const [pages, setPages] = useState(4);
+  const [mode, setMode] = useState("parallel_cached");
+  const [workers, setWorkers] = useState(4);
 
   const [loading, setLoading] = useState(false);
   const [stageIdx, setStageIdx] = useState(0);
@@ -141,8 +165,8 @@ export default function CreateStory({
         topic: cleanTopic.slice(0, MAX_TOPIC_CHARS),
         lang,
         pages: Number(pages),
-        mode: "parallel_cached",
-        workers: 4,
+        mode,
+        workers: mode === "sequential" ? 1 : Number(workers),
       });
       onStoryReady(story);
     } catch (err) {
@@ -371,6 +395,51 @@ export default function CreateStory({
                 disabled={loading}
                 required
               />
+            </div>
+
+            {/* Visible PDC Execution Engine Box (easy to demo Sequential vs Parallel to Sir!) */}
+            <div className="pdc-box">
+              <div className="pdc-box-head">
+                <h3 className="ic-head">
+                  <ActivityIcon size={19} /> PDC Execution Engine
+                </h3>
+                <small>Choose Sequential (V1) vs. Parallel ThreadPoolExecutor (V2/V3)</small>
+              </div>
+
+              <div className="mode-grid">
+                {MODES.map((m) => (
+                  <button
+                    type="button"
+                    key={m.id}
+                    className={`mode-card ${mode === m.id ? "selected" : ""}`}
+                    onClick={() => setMode(m.id)}
+                    disabled={loading}
+                  >
+                    <span className="mode-badge">{m.badge}</span>
+                    <b>{m.title}</b>
+                    <small>{m.desc}</small>
+                  </button>
+                ))}
+              </div>
+
+              {mode !== "sequential" && (
+                <div className="worker-picker">
+                  <span>Worker Threads (N):</span>
+                  <div className="seg">
+                    {[2, 3, 4, 6].map((w) => (
+                      <button
+                        type="button"
+                        key={w}
+                        aria-pressed={workers === w}
+                        onClick={() => setWorkers(w)}
+                        disabled={loading}
+                      >
+                        {w} Workers
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {quotaReached && (

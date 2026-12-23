@@ -31,6 +31,7 @@ import {
   VolumeIcon,
   WandIcon,
 } from "./components/Icons";
+import PdcBenchmark from "./components/PdcBenchmark";
 import Scene from "./components/Scene";
 import StoryLibrary from "./components/StoryLibrary";
 import "./App.css";
@@ -200,6 +201,7 @@ function Navbar({ theme, toggle, view, onNav, onOpenAuth, onLogout, user }) {
     ["create", "Create"],
     ["kids", "My Kids"],
     ["library", "Library"],
+    ["benchmark", "PDC Lab"],
   ];
 
   function goTo(v) {
@@ -569,6 +571,7 @@ export default function App() {
   const [selectedChild, setSelectedChild] = useState(null);
   const [libraryChildFilter, setLibraryChildFilter] = useState(null);
   const [activeStory, setActiveStory] = useState(null);
+  const [benchmarkStory, setBenchmarkStory] = useState(null);
   const scroller = useRef(null);
   const [rv, setRv] = useState(0);
 
@@ -666,6 +669,11 @@ export default function App() {
     navigate("library");
   }
 
+  function openBenchmark(story = null) {
+    setBenchmarkStory(story);
+    navigate("benchmark");
+  }
+
   return (
     <>
       <Navbar
@@ -725,8 +733,13 @@ export default function App() {
           <FlipbookReader
             story={activeStory}
             onBack={() => openLibrary(null)}
+            onBenchmark={openBenchmark}
             onCreateNew={() => openCreate(activeStory?.topic || "Honesty", selectedChild)}
           />
+        )}
+
+        {view === "benchmark" && (
+          <PdcBenchmark initialStory={benchmarkStory} onBack={() => navigate("home")} />
         )}
 
         {view === "library" && (
